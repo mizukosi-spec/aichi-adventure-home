@@ -253,7 +253,21 @@ jobs:
               for name,s in out.items():
                   validate(name,s)
               if kind=='aichi-adventure':
-                  out.update(asset_files(src,v,list(out.values())))
+                  # A code-only patch can reuse an older, immutable asset pack.
+                  # Both editions must reference the same pack, never a future version.
+                  htmls=list(out.values())
+                  packs=set()
+                  for h in htmls:
+                      refs=set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))
+                      versions={re.fullmatch(r'\./assets/v(\d+\.\d+\.\d+)/[a-z][a-z0-9-]{0,63}\.js',r) for r in refs}
+                      require(None not in versions,'Invalid asset path')
+                      packs.add(tuple(sorted({m[1] for m in versions})))
+                  require(len(packs)==1,'PC and mobile use different asset packs')
+                  pack=next(iter(packs))
+                  require(len(pack)<=1,'Multiple asset versions in one release')
+                  av=pack[0] if pack else v
+                  require(parts(av)<=parts(v),'Assets from future release')
+                  out.update(asset_files(src,av,htmls))
               return v,out
 
           def digest(out):
