@@ -175,6 +175,58 @@ jobs:
                       js.write_text(chunk,encoding='utf-8')
                       subprocess.run(['node','--check',str(js)],check=True,stdout=subprocess.DEVNULL)
 
+          def asset_files(root, version, htmls=None):
+              folder='assets/v'+version
+              base=root/folder
+              if not base.exists():
+                  require(htmls is None or not any('src="./assets/v' in h for h in htmls),'External assets missing')
+                  return {}
+              require(not (root/'assets').is_symlink() and not base.is_symlink() and base.is_dir(),'Unsafe asset directory')
+              manifest_path=base/'manifest.json'
+              require(manifest_path.is_file() and not manifest_path.is_symlink(),'Missing asset manifest')
+              manifest_text=manifest_path.read_text(encoding='utf-8')
+              m=json.loads(manifest_text)
+              registry='AICHI_ASSETS_V'+version.replace('.','')
+              require(set(m)=={'schema','version','registry','total_entries','files'} and m['schema']==1 and m['version']==version and m['registry']==registry,'Bad asset manifest')
+              require(isinstance(m['files'],dict) and 0<len(m['files'])<=100,'Bad manifest file count')
+              result={folder+'/manifest.json':manifest_text}; keys=set()
+              header='globalThis.'+registry+' ||= Object.create(null);\nObject.assign(globalThis.'+registry+', '
+              for name,entry in sorted(m['files'].items()):
+                  require(re.fullmatch(r'[a-z][a-z0-9-]{0,63}\.js',name),'Unsafe asset filename')
+                  require(set(entry)=={'bytes','sha256','entries'} and type(entry['bytes']) is int and 0<entry['bytes']<=15*1024*1024 and type(entry['entries']) is int and entry['entries']>0,'Invalid asset metadata')
+                  f=base/name
+                  require(f.is_file() and not f.is_symlink(),'Missing asset '+name)
+                  raw=f.read_bytes()
+                  require(len(raw)==entry['bytes'] and hashlib.sha256(raw).hexdigest()==entry['sha256'],'Asset hash mismatch '+name)
+                  text=raw.decode('utf-8')
+                  require(text.startswith(header) and text.endswith(');\n'),'Asset is not data-only '+name)
+                  data=json.loads(text[len(header):-3])
+                  require(isinstance(data,dict) and len(data)==entry['entries'],'Asset entry count mismatch')
+                  for key,value in data.items():
+                      require(isinstance(value,str) and re.fullmatch(r'(?:data:image/webp;base64,)?[A-Za-z0-9+/]+={0,2}',value),'Invalid asset data')
+                      require(key=='a_'+hashlib.sha256(value.encode()).hexdigest()[:24] and key not in keys,'Asset ID mismatch/duplicate')
+                      keys.add(key)
+                  result[folder+'/'+name]=text
+              require(len(keys)==m['total_entries'],'Asset manifest total mismatch')
+              if htmls is not None:
+                  expected={ './'+k for k in result if k.endswith('.js')}
+                  for h in htmls:
+                      actual=set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))
+                      require(actual==expected,'Asset references do not match manifest')
+                      refs=set(re.findall(registry+r'\["(a_[0-9a-f]{24})"\]',h))
+                      require(refs==keys,'Asset registry reference mismatch')
+              return result
+
+          def retained_assets(home, version):
+              out={}
+              root=home/'assets'
+              if root.exists():
+                  require(root.is_dir() and not root.is_symlink(),'Unsafe retained assets')
+                  for p in sorted(root.iterdir()):
+                      if re.fullmatch(r'v\d+\.\d+(?:\.\d+)?',p.name) and parts(p.name[1:])<parts(version):
+                          out.update(asset_files(home,p.name[1:]))
+              return out
+
           def transform(kind,src,home):
               if kind=='kanji-island':
                   raw=read(src,'index.html')
@@ -200,6 +252,8 @@ jobs:
               require(parts(v)>=parts(old),'Refusing older school release')
               for name,s in out.items():
                   validate(name,s)
+              if kind=='aichi-adventure':
+                  out.update(asset_files(src,v,list(out.values())))
               return v,out
 
           def digest(out):
@@ -244,7 +298,11 @@ jobs:
               changed=[n for n,s in out.items() if not (home/n).is_file() or (home/n).read_bytes()!=s.encode()]
               publish=bool(changed) or marked!=d or os.environ.get('GITHUB_EVENT_NAME') in ['push','workflow_dispatch']
               site.mkdir(parents=True,exist_ok=False)
-              for name,s in out.items(): (site/name).write_text(s,encoding='utf-8')
+              published={**(retained_assets(home,v) if kind=='aichi-adventure' else {}),**out}
+              for name,s in published.items():
+                  target=site/name
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_text(s,encoding='utf-8')
               # Older already-sanitized application scripts/styles remain available to cached clients.
               if kind=='shakai-tanken-lab':
                   for p in home.iterdir():
@@ -254,7 +312,10 @@ jobs:
                           shutil.copyfile(p,site/p.name)
               if publish:
                   smoke(kind,site,v)
-                  for name in changed: (home/name).write_text(out[name],encoding='utf-8')
+                  for name in changed:
+                      target=home/name
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      target.write_text(out[name],encoding='utf-8')
                   if changed:
                       subprocess.run(['git','add','--',*changed],cwd=home,check=True)
               with open(os.environ['GITHUB_OUTPUT'],'a') as f:
