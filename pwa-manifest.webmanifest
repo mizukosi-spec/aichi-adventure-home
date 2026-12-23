@@ -1,0 +1,25 @@
+{
+  "name": "あいち冒険記（家庭版）",
+  "short_name": "あいち冒険記",
+  "id": "/aichi-adventure-home/pc.html",
+  "start_url": "./pc.html",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "ja",
+  "background_color": "#f4f7ef",
+  "theme_color": "#223b32",
+  "icons": [
+    {
+      "src": "pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
