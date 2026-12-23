@@ -91,6 +91,19 @@ jobs:
               return s.replace('SCHOOL_MODE','NAMED_PROFILE_MODE')
 
           def aichi(s):
+              # School holiday and forced-update gates must not be published to the home edition.
+              marker='<!-- school-holiday-gate v1.0: school pages only -->'
+              if marker in s:
+                  require(s.count(marker)==1,'Unexpected holiday gate count')
+                  i=s.index(marker); j=s.index('</script>',i)+len('</script>')
+                  require('schoolHoliday.json' in s[i:j] and 'schoolHolidayGate' in s[i:j],'Unrecognized holiday gate')
+                  s=s[:i]+s[j:]
+              marker='/* 学校版共通・強制自動更新 v1（家庭版URLでは実行しない） */'
+              if marker in s:
+                  require(s.count(marker)==1,'Unexpected forced update gate count')
+                  i=s.index(marker); j=s.index('</script>',i)
+                  require('school-update.json' in s[i:j] and 'installSchoolAutoUpdate({id:"aichi-adventure"' in s[i:j],'Unrecognized school update gate')
+                  s=s[:i]+s[j:]
               s=remove_firebase(s)
               s=cut(s,'/* Firebase classroom access gate; no learner data is sent. */','function findSpawn(t)',"""/* 家庭版：授業の承認・時間制限・学校の通信とは独立。 */
           let classroomLocked=false;
@@ -113,6 +126,8 @@ jobs:
               require(n==1,'Missing Aichi title')
               s=replace(s,'<h1>あいち冒険記</h1>','<h1>あいち冒険記 家庭版</h1>',1)
               s=replace(s,'<div id="classroomOverlay"','<div hidden id="classroomOverlay"',1)
+              s=s.replace('href="https://mizukosi-spec.github.io/nanzan-learning-school/"','href="https://mizukosi-spec.github.io/nanzan-learning-home/"')
+              require(not re.search(r'schoolHolidayGate|schoolHoliday\.json|school-update\.json|installSchoolAutoUpdate|SchoolUpdateAllowed|SchoolUpdateCheck',s,re.I),'School-only holiday/update gate remained')
               return s.replace('授業利用許可の確認が必要','家庭版・時間制限なし')
 
           def social_gate(s):
