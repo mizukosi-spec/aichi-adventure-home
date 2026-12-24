@@ -9,3 +9,5 @@
 
 - Replaced water, environment, safety, daily-life learning center, and future-planning marker graphics with animated residents.
 - Kept progress indicators and learning entry points available.
+
+- Fixed the rendering script newline detected during automated deployment validation.
