@@ -21,3 +21,7 @@
 
 - Town residents and service guides now move one grid tile at a time along passable town tiles.
 - Movement pauses during dialogue and learning screens. Residents avoid the player, companion, buildings, and one another; interaction follows their current position.
+
+## Ver.3.4.39
+
+- Kept both the starting and destination cells reserved while a resident is walking, preventing the player or companion from stepping through the moving character.
