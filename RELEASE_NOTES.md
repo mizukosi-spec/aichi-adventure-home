@@ -16,3 +16,8 @@
 
 - Matched resident sprites to Minami and Yama's display size.
 - Removed overhead markers from resident, learning center, and future planning graphics.
+
+## Ver.3.4.38
+
+- Town residents and service guides now move one grid tile at a time along passable town tiles.
+- Movement pauses during dialogue and learning screens. Residents avoid the player, companion, buildings, and one another; interaction follows their current position.
