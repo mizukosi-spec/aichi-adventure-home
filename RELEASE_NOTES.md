@@ -29,3 +29,8 @@
 ## Ver.3.4.41
 
 - Fixed the sprite direction mapping so residents face the direction they step: up, right, down, and left.
+
+## Ver.3.4.42
+
+- Removed the small marks above resident sprites and hid labels such as tourist information and logistics offices.
+- Residents keep facing the direction of their last step after they stop.
