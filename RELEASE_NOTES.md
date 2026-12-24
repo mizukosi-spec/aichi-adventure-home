@@ -34,3 +34,8 @@
 
 - Removed the small marks above resident sprites and hid labels such as tourist information and logistics offices.
 - Residents keep facing the direction of their last step after they stop.
+
+## Ver.3.4.43
+
+- Added 2×2 residential and townscape tiles near each municipal office based on the 2020 population, targeting one tile per 5,000 residents.
+- Kept these residential tiles walkable and limited placement to the existing town-center area. Nagoya fills available capacity; other municipalities follow their population ratio as closely as space allows.
