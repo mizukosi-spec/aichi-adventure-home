@@ -25,3 +25,7 @@
 ## Ver.3.4.39
 
 - Kept both the starting and destination cells reserved while a resident is walking, preventing the player or companion from stepping through the moving character.
+
+## Ver.3.4.41
+
+- Fixed the sprite direction mapping so residents face the direction they step: up, right, down, and left.
