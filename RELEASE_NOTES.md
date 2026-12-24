@@ -11,3 +11,8 @@
 - Kept progress indicators and learning entry points available.
 
 - Fixed the rendering script newline detected during automated deployment validation.
+
+## Ver.3.4.35
+
+- Matched resident sprites to Minami and Yama's display size.
+- Removed overhead markers from resident, learning center, and future planning graphics.
