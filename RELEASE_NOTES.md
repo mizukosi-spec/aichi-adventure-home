@@ -4,3 +4,8 @@
 
 - Replaced town interior signboard graphics with animated modern resident sprites.
 - Preserved the existing town interaction points, labels, and learning flows.
+
+## Ver.3.4.33
+
+- Replaced water, environment, safety, daily-life learning center, and future-planning marker graphics with animated residents.
+- Kept progress indicators and learning entry points available.
