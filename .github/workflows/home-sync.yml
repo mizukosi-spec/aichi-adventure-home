@@ -81,7 +81,7 @@ jobs:
            $('classLive').textContent='家庭版';
            if(isSelectable(state.active))renderHome();else renderProfiles();
           }
- 
+
           """)
               s=replace(s,'kanji-world-v1','kanji-world-home-v1')
               s=replace(s,'https://mizukosi-spec.github.io/kanji-island/','https://mizukosi-spec.github.io/kanji-island-home/')
@@ -232,6 +232,59 @@ jobs:
                       require(refs==keys,'Asset registry reference mismatch')
               return result
 
+          def lazy_assets(root, htmls=None):
+              # Immutable, specifically reviewed loader. All dynamically loaded artwork is data-only,
+              # accompanied by the same SRI/byte/hash metadata as the loader and the original asset pack.
+              import base64
+              folder='assets/step2-v3.4.50'
+              base=root/folder
+              require(not (root/'assets').is_symlink() and base.is_dir() and not base.is_symlink(),'Unsafe lazy asset directory')
+              def safe_read(rel):
+                  f=root/rel
+                  require(f.is_file() and not f.is_symlink() and not f.parent.is_symlink(),'Missing/unsafe lazy asset '+rel)
+                  return f.read_bytes()
+              loader_path=folder+'/loader.js'
+              manifest_path=folder+'/manifest.json'
+              loader_raw=safe_read(loader_path)
+              require(hashlib.sha256(loader_raw).hexdigest()=='9a67ebc3d71cc3bb4b72072b741565e5e6f30f727e77deb903c09366e759422d','Unreviewed lazy loader')
+              loader=loader_raw.decode('utf-8')
+              manifest_raw=safe_read(manifest_path); m=json.loads(manifest_raw)
+              require(m['version']=='3.4.50-rc-step2' and m['base_version']=='3.4.49' and isinstance(m['files'],dict),'Unrecognized lazy manifest')
+              embedded=json.JSONDecoder().raw_decode(loader.split('const manifest=',1)[1])[0]
+              require(embedded==m['files'] and len(embedded)==52,'Lazy loader manifest mismatch')
+              core=asset_files(root,'3.4.12')
+              optional=set(m['registry_optional_paths'])
+              require(len(optional)==20 and all(re.fullmatch(r'assets/v3\.4\.12/character-[a-z0-9-]+\.js',k) and k in core for k in optional),'Invalid optional registry file')
+              result={loader_path:loader,manifest_path:manifest_raw.decode('utf-8')}
+              landmark_keys=set()
+              for rel,entry in sorted(embedded.items()):
+                  require(set(entry)=={'keys','kind','integrity','bytes','sha256'} and type(entry['bytes']) is int and 0<entry['bytes']<=15*1024*1024,'Invalid lazy metadata')
+                  if entry['kind']=='character':
+                      require(rel in optional,'Unexpected optional character file')
+                  else:
+                      require(entry['kind']=='landmark' and re.fullmatch(r'assets/step2-v3\.4\.50/landmark-\d{2}-\d{2}-\d{2}\.js',rel),'Unexpected lazy asset')
+                  raw=safe_read(rel)
+                  require(len(raw)==entry['bytes'] and hashlib.sha256(raw).hexdigest()==entry['sha256'] and 'sha384-'+base64.b64encode(hashlib.sha384(raw).digest()).decode()==entry['integrity'],'Lazy asset integrity mismatch '+rel)
+                  text=raw.decode('utf-8')
+                  if entry['kind']=='character':
+                      require(core[rel]==text,'Lazy registry mismatch')
+                      require(all(re.fullmatch(r'a_[0-9a-f]{24}',k) and ('"'+k+'"') in text for k in entry['keys']),'Unknown lazy registry keys')
+                  else:
+                      header='globalThis.AichiStep2LandmarkPixels ||= Object.create(null);\nObject.assign(globalThis.AichiStep2LandmarkPixels,'
+                      require(text.startswith(header) and text.endswith(');\n'),'Non-data landmark asset '+rel)
+                      data=json.loads(text[len(header):-3])
+                      require(set(data)==set(entry['keys']) and not (landmark_keys&set(data)),'Landmark key mismatch/duplicate')
+                      for key,value in data.items():
+                          require(re.fullmatch(r'LMK[0-9]{3}',key) and isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9+/]+={0,2}',value),'Invalid landmark data')
+                      landmark_keys.update(data)
+                      result[rel]=text
+              require(len(landmark_keys)==m['deferred_landmarks'],'Deferred landmark count mismatch')
+              if htmls is not None:
+                  expected={'./'+k for k in core if k.endswith('.js') and k not in optional}|{'./'+loader_path}
+                  for h in htmls:
+                      require(set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))==expected,'Lazy asset script references mismatch')
+              return {**core,**result}
+
           def retained_assets(home, version):
               out={}
               root=home/'assets'
@@ -240,6 +293,8 @@ jobs:
                   for p in sorted(root.iterdir()):
                       if re.fullmatch(r'v\d+\.\d+(?:\.\d+)?',p.name) and parts(p.name[1:])<parts(version):
                           out.update(asset_files(home,p.name[1:]))
+                  if (root/'step2-v3.4.50').exists():
+                      out.update(lazy_assets(home))
               return out
 
           def transform(kind,src,home):
@@ -256,6 +311,12 @@ jobs:
                       versions.add(ver(raw,r"PROFILE_VERSION='([^']+)'"))
                       oldversions.add(ver(read(home,name),r"PROFILE_VERSION='([^']+)'"))
                       out[name]=aichi(raw)
+                      # Home-only offline preparation for the reviewed lazy pack; no school control or save data.
+                      if './assets/step2-v3.4.50/loader.js' in raw:
+                          offline = 'function step2InstallOfflineButton(){\n const target=document.getElementById(\'profileUpdateStart\');if(!target||document.getElementById(\'step2Offline\'))return;\n const btn=document.createElement(\'button\');btn.id=\'step2Offline\';btn.type=\'button\';btn.className=target.className;btn.textContent=\'オフライン用素材を準備\';\n target.after(btn);let busy=false;\n btn.addEventListener(\'click\',async()=>{\n  if(busy)return;\n  if(!navigator.onLine||!navigator.serviceWorker?.controller||!globalThis.caches){profileMessage(\'オンラインでアプリを一度読み直してから準備してね。\');return}\n  busy=true;btn.disabled=true;\n  try{\n   const refs=[...new Set([\'index.html\',\'pc.html\',...Array.from(document.scripts).map(s=>s.getAttribute(\'src\')).filter(x=>x&&x.startsWith(\'./assets/\')).map(x=>x.replace(/^\\.\\//,\'\')),...AichiLazyV3450.optionalPaths(),\'pwa-register.js\',\'pwa-offline.html\'])];\n   const scope=new URL(\'./\',location.href),cache=await caches.open(\'nanzan-home-pwa-v1:\'+scope.pathname);\n   let done=0;for(const path of refs){\n    const url=new URL(path,scope);\n    const r=await fetch(url,{cache:\'no-cache\'});if(!r.ok)throw Error(\'通信失敗\');\n    const integrity=AichiLazyV3450.manifest[path]?.integrity;\n    if(integrity){\n     if(!crypto?.subtle)throw Error(\'検証機能が使えません\');\n     const a=await r.clone().arrayBuffer(),hash=await crypto.subtle.digest(\'SHA-384\',a);\n     if(\'sha384-\'+btoa(String.fromCharCode(...new Uint8Array(hash)))!==integrity)throw Error(\'素材の版が異なります\')\n    }\n    if(path===\'index.html\'||path===\'pc.html\'){if(!(await r.clone().text()).includes("PROFILE_VERSION=\'__RELEASE__\'"))throw Error(\'公開版が一致していません\')}\n    await cache.put(url,r.clone());done++;btn.textContent=\'準備中 \'+done+\'/\'+refs.length\n   }\n   profileMessage(\'オフライン用素材を準備できました。\');btn.textContent=\'オフライン用素材 準備済み\';\n  }catch(e){profileMessage(\'準備できませんでした。通信を確認してもう一度試してね。\');btn.textContent=\'オフライン用素材を再準備\'}\n  finally{busy=false;btn.disabled=false}\n })\n}\n\n'
+                          require(out[name].count('function profileInit(){')==1,'Profile initialization changed')
+                          out[name]=out[name].replace('function profileInit(){',offline.replace('__RELEASE__',ver(raw,r"PROFILE_VERSION='([^']+)'"))+'function profileInit(){\n step2InstallOfflineButton();',1)
+                          out[name]=replace(out[name],"$('profileNew'),$('profileUpdateStart'),...(!$('profileCancel')","$('profileNew'),$('profileUpdateStart'),...($('step2Offline')?[$('step2Offline')]:[]),...(!$('profileCancel')",1)
                   require(len(versions)==len(oldversions)==1,'Mobile and PC versions disagree')
                   v=versions.pop(); old=oldversions.pop()
               elif kind=='shakai-tanken-lab':
@@ -271,18 +332,22 @@ jobs:
                   # A code-only patch can reuse an older, immutable asset pack.
                   # Both editions must reference the same pack, never a future version.
                   htmls=list(out.values())
-                  packs=set()
-                  for h in htmls:
-                      refs=set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))
-                      versions={re.fullmatch(r'\./assets/v(\d+\.\d+\.\d+)/[a-z][a-z0-9-]{0,63}\.js',r) for r in refs}
-                      require(None not in versions,'Invalid asset path')
-                      packs.add(tuple(sorted({m[1] for m in versions})))
-                  require(len(packs)==1,'PC and mobile use different asset packs')
-                  pack=next(iter(packs))
-                  require(len(pack)<=1,'Multiple asset versions in one release')
-                  av=pack[0] if pack else v
-                  require(parts(av)<=parts(v),'Assets from future release')
-                  out.update(asset_files(src,av,htmls))
+                  if any('./assets/step2-v3.4.50/loader.js' in h for h in htmls):
+                      require(parts(v)>=parts('3.4.53'),'Unexpected lazy asset release')
+                      out.update(lazy_assets(src,htmls))
+                  else:
+                      packs=set()
+                      for h in htmls:
+                          refs=set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))
+                          versions={re.fullmatch(r'\./assets/v(\d+\.\d+\.\d+)/[a-z][a-z0-9-]{0,63}\.js',r) for r in refs}
+                          require(None not in versions,'Invalid asset path')
+                          packs.add(tuple(sorted({m[1] for m in versions})))
+                      require(len(packs)==1,'PC and mobile use different asset packs')
+                      pack=next(iter(packs))
+                      require(len(pack)<=1,'Multiple asset versions in one release')
+                      av=pack[0] if pack else v
+                      require(parts(av)<=parts(v),'Assets from future release')
+                      out.update(asset_files(src,av,htmls))
               return v,out
 
           def digest(out):
