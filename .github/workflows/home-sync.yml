@@ -232,11 +232,11 @@ jobs:
                       require(refs==keys,'Asset registry reference mismatch')
               return result
           
-          def lazy_assets(root, htmls=None):
+          def lazy_assets(root, htmls=None, folder=None):
               # Immutable, specifically reviewed loader. All dynamically loaded artwork is data-only,
               # accompanied by the same SRI/byte/hash metadata as the loader and the original asset pack.
               import base64
-              folder='assets/step2-v3.4.50'
+              folder=folder or ('assets/step2-v3.4.63' if htmls is not None and any('./assets/step2-v3.4.63/loader.js' in h for h in htmls) else 'assets/step2-v3.4.50')
               base=root/folder
               require(not (root/'assets').is_symlink() and base.is_dir() and not base.is_symlink(),'Unsafe lazy asset directory')
               def safe_read(rel):
@@ -246,10 +246,10 @@ jobs:
               loader_path=folder+'/loader.js'
               manifest_path=folder+'/manifest.json'
               loader_raw=safe_read(loader_path)
-              require(hashlib.sha256(loader_raw).hexdigest()=='9a67ebc3d71cc3bb4b72072b741565e5e6f30f727e77deb903c09366e759422d','Unreviewed lazy loader')
+              require(hashlib.sha256(loader_raw).hexdigest()=={'assets/step2-v3.4.50':'9a67ebc3d71cc3bb4b72072b741565e5e6f30f727e77deb903c09366e759422d','assets/step2-v3.4.63':'f7ab805f4debe8c1ffccf03ad53c8a67754aad4a04f26cd416b1799c66492dcc'}[folder],'Unreviewed lazy loader')
               loader=loader_raw.decode('utf-8')
               manifest_raw=safe_read(manifest_path); m=json.loads(manifest_raw)
-              require(m['version']=='3.4.50-rc-step2' and m['base_version']=='3.4.49' and isinstance(m['files'],dict),'Unrecognized lazy manifest')
+              require((m['version'],m['base_version'])=={'assets/step2-v3.4.50':('3.4.50-rc-step2','3.4.49'),'assets/step2-v3.4.63':('3.4.63-lmk-audit','3.4.62')}[folder] and isinstance(m['files'],dict),'Unrecognized lazy manifest')
               embedded=json.JSONDecoder().raw_decode(loader.split('const manifest=',1)[1])[0]
               require(embedded==m['files'] and len(embedded)==52,'Lazy loader manifest mismatch')
               core=asset_files(root,'3.4.12')
@@ -262,7 +262,7 @@ jobs:
                   if entry['kind']=='character':
                       require(rel in optional,'Unexpected optional character file')
                   else:
-                      require(entry['kind']=='landmark' and re.fullmatch(r'assets/step2-v3\.4\.50/landmark-\d{2}-\d{2}-\d{2}\.js',rel),'Unexpected lazy asset')
+                      require(entry['kind']=='landmark' and re.fullmatch(r'assets/step2-v3\.4\.(?:50|63)/landmark-\d{2}-\d{2}-\d{2}\.js',rel),'Unexpected lazy asset')
                   raw=safe_read(rel)
                   require(len(raw)==entry['bytes'] and hashlib.sha256(raw).hexdigest()==entry['sha256'] and 'sha384-'+base64.b64encode(hashlib.sha384(raw).digest()).decode()==entry['integrity'],'Lazy asset integrity mismatch '+rel)
                   text=raw.decode('utf-8')
@@ -291,6 +291,18 @@ jobs:
                       require(set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))==expected,'Lazy asset script references mismatch')
               elif (root/'assets/step9-v3.4.60').exists():
                   extra,_=step9_assets(root,core);result.update(extra)
+              # Landmark correction release: preserve approved ID-to-pixel checks in CI (no runtime cost).
+              if folder=='assets/step2-v3.4.63':
+                  import zlib
+                  checks=m['landmark_pixel_checks']
+                  require(len(checks)==207,'Landmark manifest count mismatch')
+                  for key,check in checks.items():
+                      sources=htmls or [] if check['source']=='inline' else [result[check['source']]]
+                      for source in sources:
+                          hits=re.findall(r'"'+key+r'":"([A-Za-z0-9+/=]{500,})"',source)
+                          require(len(hits)==1,'Landmark binding mismatch '+key)
+                          encoded=hits[0];raw=zlib.decompress(base64.b64decode(encoded))
+                          require(len(raw)==check['rgba_bytes'] and hashlib.sha256(raw).hexdigest()==check['rgba_sha256'] and hashlib.sha256(encoded.encode()).hexdigest()==check['encoded_sha256'],'Landmark pixel mismatch '+key)
               return {**core,**result}
           
           def step9_assets(root, core):
@@ -339,6 +351,8 @@ jobs:
                           out.update(asset_files(home,p.name[1:]))
                   if (root/'step2-v3.4.50').exists():
                       out.update(lazy_assets(home))
+                  if (root/'step2-v3.4.63').exists():
+                      out.update(lazy_assets(home,folder='assets/step2-v3.4.63'))
               return out
           
           def transform(kind,src,home):
@@ -356,7 +370,7 @@ jobs:
                       oldversions.add(ver(read(home,name),r"PROFILE_VERSION='([^']+)'"))
                       out[name]=aichi(raw)
                       # Home-only offline preparation for the reviewed lazy pack; no school control or save data.
-                      if './assets/step2-v3.4.50/loader.js' in raw:
+                      if any(ref in raw for ref in ('./assets/step2-v3.4.50/loader.js','./assets/step2-v3.4.63/loader.js')):
                           offline = 'function step2InstallOfflineButton(){\n const target=document.getElementById(\'profileUpdateStart\');if(!target||document.getElementById(\'step2Offline\'))return;\n const btn=document.createElement(\'button\');btn.id=\'step2Offline\';btn.type=\'button\';btn.className=target.className;btn.textContent=\'オフライン用素材を準備\';\n target.after(btn);let busy=false;\n btn.addEventListener(\'click\',async()=>{\n  if(busy)return;\n  if(!navigator.onLine||!navigator.serviceWorker?.controller||!globalThis.caches){profileMessage(\'オンラインでアプリを一度読み直してから準備してね。\');return}\n  busy=true;btn.disabled=true;\n  try{\n   const refs=[...new Set([\'index.html\',\'pc.html\',...Array.from(document.scripts).map(s=>s.getAttribute(\'src\')).filter(x=>x&&x.startsWith(\'./assets/\')).map(x=>x.replace(/^\\.\\//,\'\')),...AichiLazyV3450.optionalPaths(),\'pwa-register.js\',\'pwa-offline.html\'])];\n   const scope=new URL(\'./\',location.href),cache=await caches.open(\'nanzan-home-pwa-v1:\'+scope.pathname);\n   let done=0;for(const path of refs){\n    const url=new URL(path,scope);\n    const r=await fetch(url,{cache:\'no-cache\'});if(!r.ok)throw Error(\'通信失敗\');\n    const integrity=AichiLazyV3450.manifest[path]?.integrity;\n    if(integrity){\n     if(!crypto?.subtle)throw Error(\'検証機能が使えません\');\n     const a=await r.clone().arrayBuffer(),hash=await crypto.subtle.digest(\'SHA-384\',a);\n     if(\'sha384-\'+btoa(String.fromCharCode(...new Uint8Array(hash)))!==integrity)throw Error(\'素材の版が異なります\')\n    }\n    if(path===\'index.html\'||path===\'pc.html\'){if(!(await r.clone().text()).includes("PROFILE_VERSION=\'__RELEASE__\'"))throw Error(\'公開版が一致していません\')}\n    await cache.put(url,r.clone());done++;btn.textContent=\'準備中 \'+done+\'/\'+refs.length\n   }\n   profileMessage(\'オフライン用素材を準備できました。\');btn.textContent=\'オフライン用素材 準備済み\';\n  }catch(e){profileMessage(\'準備できませんでした。通信を確認してもう一度試してね。\');btn.textContent=\'オフライン用素材を再準備\'}\n  finally{busy=false;btn.disabled=false}\n })\n}\n\n'
                           if 'AichiStep9Legacy' in raw:
                               offline=offline.replace("...AichiLazyV3450.optionalPaths(),","...AichiLazyV3450.optionalPaths(),...AichiStep9Legacy.optionalPaths(),").replace("AichiLazyV3450.manifest[path]?.integrity;","AichiLazyV3450.manifest[path]?.integrity||AichiStep9Legacy.manifest[path]?.integrity;")
@@ -378,7 +392,7 @@ jobs:
                   # A code-only patch can reuse an older, immutable asset pack.
                   # Both editions must reference the same pack, never a future version.
                   htmls=list(out.values())
-                  if any('./assets/step2-v3.4.50/loader.js' in h for h in htmls):
+                  if any(ref in h for h in htmls for ref in ('./assets/step2-v3.4.50/loader.js','./assets/step2-v3.4.63/loader.js')):
                       require(parts(v)>=parts('3.4.53'),'Unexpected lazy asset release')
                       out.update(lazy_assets(src,htmls))
                   else:
