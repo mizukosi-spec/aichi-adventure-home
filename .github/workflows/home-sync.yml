@@ -36,39 +36,39 @@ jobs:
           cat > "$RUNNER_TEMP/sync_home.py" <<'PYTHON'
           from pathlib import Path
           import hashlib, html.parser, json, os, re, shutil, subprocess, sys, tempfile, threading, http.server, functools
-
+          
           def require(ok, message):
               if not ok:
                   raise RuntimeError(message)
-
+          
           def replace(s, a, b, count=None):
               n=s.count(a)
               require(n>0 and (count is None or n==count), 'Unexpected school source structure: '+a[:80])
               return s.replace(a,b)
-
+          
           def cut(s,a,b,new):
               require(s.count(a)==1, 'Unknown gate start: '+a[:80])
               i=s.index(a); j=s.index(b,i+len(a))
               return s[:i]+new+s[j:]
-
+          
           def read(src,name):
               require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*',name), 'Unsafe path')
               p=src/name
               require(p.is_file() and not p.is_symlink(), 'Missing/unsafe source file '+name)
               return p.read_text(encoding='utf-8')
-
+          
           def ver(s, pattern):
               m=re.search(pattern,s)
               require(m is not None, 'Version not found')
               return m[1]
-
+          
           def parts(v):
               require(re.fullmatch(r'\d+\.\d+(?:\.\d+)?',v), 'Invalid version')
               return tuple(map(int,v.split('.')))+(0,)*(3-len(v.split('.')))
-
+          
           def remove_firebase(s):
               return cut(s,'/* Firebase Realtime Database: only lesson state; never send learning records or names. */','</script>','')
-
+          
           def kanji(s):
               s=remove_firebase(s)
               s=cut(s,'// Lesson status is supplied only by Firebase.','let renameIndex=null;',"""// 家庭版：授業の承認・時間制限・学校の通信とは独立。
@@ -81,7 +81,7 @@ jobs:
            $('classLive').textContent='家庭版';
            if(isSelectable(state.active))renderHome();else renderProfiles();
           }
-
+          
           """)
               s=replace(s,'kanji-world-v1','kanji-world-home-v1')
               s=replace(s,'https://mizukosi-spec.github.io/kanji-island/','https://mizukosi-spec.github.io/kanji-island-home/')
@@ -89,7 +89,7 @@ jobs:
               s=replace(s,'<title>かんじワールド</title>','<title>かんじワールド 家庭版</title>',1)
               s=replace(s,'<section id="classGate"','<section hidden id="classGate"',1)
               return s.replace('SCHOOL_MODE','NAMED_PROFILE_MODE')
-
+          
           def aichi(s):
               # School holiday and forced-update gates must not be published to the home edition.
               marker='<!-- school-holiday-gate v1.0: school pages only -->'
@@ -119,7 +119,7 @@ jobs:
            if(!profileOpen)mainCanvas.focus({preventScroll:true});
           }
           function classroomCheck(){classroomStart();}
-
+          
           """)
               s=replace(s,'aichiRPG_','aichiRPG_home_')
               s,n=re.subn(r'<title>(.*?)</title>',lambda m:'<title>'+m[1]+' 家庭版</title>',s,count=1)
@@ -129,7 +129,7 @@ jobs:
               s=s.replace('href="https://mizukosi-spec.github.io/nanzan-learning-school/"','href="https://mizukosi-spec.github.io/nanzan-learning-home/"')
               require(not re.search(r'schoolHolidayGate|schoolHoliday\.json|school-update\.json|installSchoolAutoUpdate|SchoolUpdateAllowed|SchoolUpdateCheck',s,re.I),'School-only holiday/update gate remained')
               return s.replace('授業利用許可の確認が必要','家庭版・時間制限なし')
-
+          
           def social_gate(s):
               start="(()=>{\n'use strict';"
               require(start in s, 'Unknown social gate')
@@ -147,7 +147,7 @@ jobs:
               s=replace(s,"// Firebase Realtime Database is the sole lesson authority.","// 家庭版：学校の授業管理には接続しない。",1)
               s=replace(s,"const REFRESH_MS=5000, LEASE_MS=15000;\n","",1)
               return replace(s,"phase='checking', lesson=null, checkedAt=0, pending=null, ","",1)
-
+          
           class Dependencies(html.parser.HTMLParser):
               def __init__(self,source):
                   super().__init__(); self.files=set(); self.feed(source)
@@ -158,7 +158,7 @@ jobs:
                       require(re.fullmatch(r'(?:questions|[a-z0-9]+(?:-[a-z0-9]+)*-v[0-9]+(?:-[0-9]+)?)\.(?:js|css)',ref), 'Unrecognized dependency '+ref[:100])
                       require(not re.match(r'(?i)(?:teacher|admin|classroom|firebase|secret|save|backup)(?:-|\.)',ref), 'School-only dependency')
                       self.files.add(ref)
-
+          
           def social(src):
               idx=read(src,'index.html'); deps=Dependencies(idx).files
               version_json=read(src,'version.json'); vdata=json.loads(version_json)
@@ -179,7 +179,7 @@ jobs:
               idx=replace(idx,'授業の開始を確認しています…','家庭版を準備しています…',1)
               out.update({'index.html':idx,'version.json':version_json})
               return v,out
-
+          
           FORBIDDEN=re.compile(r'firebase|classroom\.json|class-status\.json|teacher\.html|gh[pousr]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|AIzaSy[A-Za-z0-9_-]{20,}|https://mizukosi-spec\.github\.io/(?:kanji-island|aichi-adventure|shakai-tanken-lab)/',re.I)
           def validate(name,s):
               require(not FORBIDDEN.search(s), 'School configuration or restricted content in '+name)
@@ -189,7 +189,7 @@ jobs:
                   for chunk in chunks:
                       js.write_text(chunk,encoding='utf-8')
                       subprocess.run(['node','--check',str(js)],check=True,stdout=subprocess.DEVNULL)
-
+          
           def asset_files(root, version, htmls=None):
               folder='assets/v'+version
               base=root/folder
@@ -231,7 +231,7 @@ jobs:
                       refs=set(re.findall(registry+r'\["(a_[0-9a-f]{24})"\]',h))
                       require(refs==keys,'Asset registry reference mismatch')
               return result
-
+          
           def lazy_assets(root, htmls=None):
               # Immutable, specifically reviewed loader. All dynamically loaded artwork is data-only,
               # accompanied by the same SRI/byte/hash metadata as the loader and the original asset pack.
@@ -281,10 +281,54 @@ jobs:
               require(len(landmark_keys)==m['deferred_landmarks'],'Deferred landmark count mismatch')
               if htmls is not None:
                   expected={'./'+k for k in core if k.endswith('.js') and k not in optional}|{'./'+loader_path}
+                  step9_ref='./assets/step9-v3.4.60/loader.js'
+                  if any(step9_ref in h for h in htmls):
+                      require(all(step9_ref in h for h in htmls),'STEP9 versions differ')
+                      extra,meta=step9_assets(root,core);result.update(extra)
+                      expected-={'./'+o['path'] for o in meta['originals'].values()}
+                      expected|={step9_ref,'./assets/step9-v3.4.60/heritage-current.js'}
                   for h in htmls:
                       require(set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))==expected,'Lazy asset script references mismatch')
+              elif (root/'assets/step9-v3.4.60').exists():
+                  extra,_=step9_assets(root,core);result.update(extra)
               return {**core,**result}
-
+          
+          def step9_assets(root, core):
+              import base64
+              folder='assets/step9-v3.4.60'
+              def safe_read(rel):
+                  f=root/rel
+                  require(f.is_file() and not f.is_symlink() and not f.parent.is_symlink(),'Missing/unsafe STEP9 asset '+rel)
+                  return f.read_bytes()
+              loader_path=folder+'/loader.js'; manifest_path=folder+'/manifest.json'
+              loader_raw=safe_read(loader_path); require(hashlib.sha256(loader_raw).hexdigest()=='4b07f469466582dc6415ab2957112545ec368e1c588a6b00b339deef8c652824','Unreviewed STEP9 loader')
+              loader=loader_raw.decode('utf-8'); raw_manifest=safe_read(manifest_path); m=json.loads(raw_manifest)
+              embedded=json.JSONDecoder().raw_decode(loader.split('const catalog=',1)[1])[0]
+              require(m==embedded and set(m)=={'schema','version','files','paths','originals'} and m['schema']==1 and m['version']=='3.4.60','Bad STEP9 manifest')
+              ids=set(m['paths']);require(len(ids)==54 and ids==set(m['originals']) and all(re.fullmatch(r'H[0-9]{3}',k) for k in ids),'STEP9 legacy model count mismatch')
+              origkeys=set(o['key'] for o in m['originals'].values());require(len(origkeys)==54,'Legacy asset key duplication')
+              result={loader_path:loader,manifest_path:raw_manifest.decode('utf-8')}; seen=set()
+              header='globalThis.AICHI_ASSETS_V3412 ||= Object.create(null);\nObject.assign(globalThis.AICHI_ASSETS_V3412, '
+              model_header='globalThis.AichiStep9Pixels ||= Object.create(null);\nObject.assign(globalThis.AichiStep9Pixels,'
+              for rel,entry in sorted(m['files'].items()):
+                  require(set(entry)=={'kind','keys','bytes','sha256','integrity'} and type(entry['bytes']) is int and 0<entry['bytes']<=15*1024*1024,'Bad STEP9 metadata')
+                  kind=entry['kind'];require((kind=='fallback' and re.fullmatch(r'assets/v3\.4\.12/heritage-[1-8]\.js',rel) and rel in core) or (kind=='webp' and re.fullmatch(r'assets/step9-v3\.4\.60/heritage-\d{2}-\d{2}-\d{2}\.js',rel)) or (kind=='core' and rel==folder+'/heritage-current.js'),'Invalid STEP9 asset path')
+                  raw=safe_read(rel);require(len(raw)==entry['bytes'] and hashlib.sha256(raw).hexdigest()==entry['sha256'] and 'sha384-'+base64.b64encode(hashlib.sha384(raw).digest()).decode()==entry['integrity'],'STEP9 asset integrity mismatch')
+                  text=raw.decode('utf-8')
+                  if kind in ('fallback','core'):
+                      require(text.startswith(header) and text.endswith(');\n'),'Unsafe heritage asset');data=json.loads(text[len(header):-3]);require(set(data)==set(entry['keys']),'STEP9 registry mismatch')
+                      if kind=='fallback':require(text==core[rel],'STEP9 original fallback mismatch')
+                      else:
+                          old=core['assets/v3.4.12/heritage-8.js'];olddata=json.loads(old[len(header):-3]);require(data=={k:v for k,v in olddata.items() if k not in origkeys} and len(data)==13,'STEP9 retained current artwork mismatch');result[rel]=text
+                  else:
+                      require(text.startswith(model_header) and text.endswith(');\n'),'Non-data STEP9 image pack');data=json.loads(text[len(model_header):-3]);require(set(data)==set(entry['keys']) and not (seen&set(data)),'STEP9 model IDs mismatch')
+                      for k,v in data.items():
+                          require(m['paths'].get(k)==rel and isinstance(v,str) and v.startswith('data:image/webp;base64,'),'STEP9 model mapping mismatch');b=base64.b64decode(v.split(',',1)[1],validate=True);require(b[:4]==b'RIFF' and b[8:12]==b'WEBP','Invalid STEP9 WebP')
+                      seen.update(data);result[rel]=text
+              require(seen==ids,'STEP9 missing images')
+              for k,o in m['originals'].items():require(set(o)=={'key','path','outer'} and o['path'] in core and m['files'][o['path']]['kind']=='fallback' and o['key'] in m['files'][o['path']]['keys'] and type(o['outer']) is bool,'Invalid STEP9 fallback mapping')
+              return result,m
+          
           def retained_assets(home, version):
               out={}
               root=home/'assets'
@@ -296,7 +340,7 @@ jobs:
                   if (root/'step2-v3.4.50').exists():
                       out.update(lazy_assets(home))
               return out
-
+          
           def transform(kind,src,home):
               if kind=='kanji-island':
                   raw=read(src,'index.html')
@@ -314,6 +358,8 @@ jobs:
                       # Home-only offline preparation for the reviewed lazy pack; no school control or save data.
                       if './assets/step2-v3.4.50/loader.js' in raw:
                           offline = 'function step2InstallOfflineButton(){\n const target=document.getElementById(\'profileUpdateStart\');if(!target||document.getElementById(\'step2Offline\'))return;\n const btn=document.createElement(\'button\');btn.id=\'step2Offline\';btn.type=\'button\';btn.className=target.className;btn.textContent=\'オフライン用素材を準備\';\n target.after(btn);let busy=false;\n btn.addEventListener(\'click\',async()=>{\n  if(busy)return;\n  if(!navigator.onLine||!navigator.serviceWorker?.controller||!globalThis.caches){profileMessage(\'オンラインでアプリを一度読み直してから準備してね。\');return}\n  busy=true;btn.disabled=true;\n  try{\n   const refs=[...new Set([\'index.html\',\'pc.html\',...Array.from(document.scripts).map(s=>s.getAttribute(\'src\')).filter(x=>x&&x.startsWith(\'./assets/\')).map(x=>x.replace(/^\\.\\//,\'\')),...AichiLazyV3450.optionalPaths(),\'pwa-register.js\',\'pwa-offline.html\'])];\n   const scope=new URL(\'./\',location.href),cache=await caches.open(\'nanzan-home-pwa-v1:\'+scope.pathname);\n   let done=0;for(const path of refs){\n    const url=new URL(path,scope);\n    const r=await fetch(url,{cache:\'no-cache\'});if(!r.ok)throw Error(\'通信失敗\');\n    const integrity=AichiLazyV3450.manifest[path]?.integrity;\n    if(integrity){\n     if(!crypto?.subtle)throw Error(\'検証機能が使えません\');\n     const a=await r.clone().arrayBuffer(),hash=await crypto.subtle.digest(\'SHA-384\',a);\n     if(\'sha384-\'+btoa(String.fromCharCode(...new Uint8Array(hash)))!==integrity)throw Error(\'素材の版が異なります\')\n    }\n    if(path===\'index.html\'||path===\'pc.html\'){if(!(await r.clone().text()).includes("PROFILE_VERSION=\'__RELEASE__\'"))throw Error(\'公開版が一致していません\')}\n    await cache.put(url,r.clone());done++;btn.textContent=\'準備中 \'+done+\'/\'+refs.length\n   }\n   profileMessage(\'オフライン用素材を準備できました。\');btn.textContent=\'オフライン用素材 準備済み\';\n  }catch(e){profileMessage(\'準備できませんでした。通信を確認してもう一度試してね。\');btn.textContent=\'オフライン用素材を再準備\'}\n  finally{busy=false;btn.disabled=false}\n })\n}\n\n'
+                          if 'AichiStep9Legacy' in raw:
+                              offline=offline.replace("...AichiLazyV3450.optionalPaths(),","...AichiLazyV3450.optionalPaths(),...AichiStep9Legacy.optionalPaths(),").replace("AichiLazyV3450.manifest[path]?.integrity;","AichiLazyV3450.manifest[path]?.integrity||AichiStep9Legacy.manifest[path]?.integrity;")
                           require(out[name].count('function profileInit(){')==1,'Profile initialization changed')
                           out[name]=out[name].replace('function profileInit(){',offline.replace('__RELEASE__',ver(raw,r"PROFILE_VERSION='([^']+)'"))+'function profileInit(){\n step2InstallOfflineButton();',1)
                           out[name]=replace(out[name],"$('profileNew'),$('profileUpdateStart'),...(!$('profileCancel')","$('profileNew'),$('profileUpdateStart'),...($('step2Offline')?[$('step2Offline')]:[]),...(!$('profileCancel')",1)
@@ -349,13 +395,13 @@ jobs:
                       require(parts(av)<=parts(v),'Assets from future release')
                       out.update(asset_files(src,av,htmls))
               return v,out
-
+          
           def digest(out):
               h=hashlib.sha256()
               for name,s in sorted(out.items()):
                   h.update(name.encode()+b'\0'+s.encode()+b'\0')
               return h.hexdigest()
-
+          
           # Headless browser smoke test: isolated synthetic name, never real localStorage.
           def smoke(kind,site,version):
               chrome=shutil.which('google-chrome') or shutil.which('chromium')
@@ -381,7 +427,7 @@ jobs:
                           require(result.returncode==0 and re.search(rb'<html\b[^>]*\bdata-home-sync-test="ok"',result.stdout),'Browser startup/profile test failed: '+name)
                           print('Browser smoke OK:',name,version)
                   finally: server.shutdown()
-
+          
           def run():
               kind,src,home,site=sys.argv[1:5]
               src,home,site=map(Path,(src,home,site))
@@ -435,7 +481,7 @@ jobs:
               with open(os.environ['GITHUB_OUTPUT'],'a') as f:
                   print('publish='+str(publish).lower(), 'version='+v,'digest='+d,sep='\n',file=f)
               print(v, 'changed files:',len(changed), 'publish:',publish)
-
+          
           if __name__=='__main__': run()
           PYTHON
           python3 "$RUNNER_TEMP/sync_home.py" 'aichi-adventure' "$RUNNER_TEMP/school" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/home-site"
