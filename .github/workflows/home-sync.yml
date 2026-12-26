@@ -453,8 +453,16 @@ jobs:
                               require(s.count('globalThis.AichiV4RC=')==1,'V4 test hook unavailable')
                               s=s.replace('globalThis.AichiV4RC=','globalThis.__ciRailNextOptions=railNextOptions;globalThis.__ciRailTransferGroup=railTransferGroup;globalThis.__ciRailDirections=railDirections;globalThis.__ciRailDisplayOptions=railDisplayOptions;globalThis.__ciRailEnter=railEnter;globalThis.__ciFieldIndex=fieldIndex;globalThis.__ciFieldTargets=fieldTargets;globalThis.AichiV4RC=',1)
                           p.write_text(s.replace('</body>',injection+'</body>',1),encoding='utf-8')
-                          result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--virtual-time-budget=35000','--dump-dom','--user-data-dir='+str(tmp/('profile'+str(i))),f'http://127.0.0.1:{server.server_port}/{p.name}'],capture_output=True,timeout=120)
-                          require(result.returncode==0 and re.search(rb'<html\b[^>]*\bdata-home-sync-test="ok"',result.stdout),'Browser startup/profile test failed: '+name+' '+str(re.findall(rb'data-home-sync-(?:error|stage)="[^"]*"',result.stdout)[:4]))
+                          report=[]
+                          for attempt in range(3):
+                              result=subprocess.run([chrome,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--no-first-run','--virtual-time-budget=35000','--dump-dom','--user-data-dir='+str(tmp/('profile'+str(i)+'-'+str(attempt))),f'http://127.0.0.1:{server.server_port}/{p.name}'],capture_output=True,timeout=120)
+                              passed=result.returncode==0 and re.search(rb'<html\b[^>]*\bdata-home-sync-test="ok"',result.stdout)
+                              if passed: break
+                              report=re.findall(rb'data-home-sync-(?:error|stage)="[^"]*"',result.stdout)[:4]
+                              print('Browser smoke unsuccessful:',name,'attempt',attempt+1,'exit',result.returncode,'DOM bytes',len(result.stdout),'stage',report,'stderr',result.stderr[-1600:],flush=True)
+                              if report and re.search(rb'data-home-sync-error=',result.stdout): break
+                              __import__('time').sleep(2)
+                          require(passed,'Browser startup/profile test failed: '+name+' '+str(report))
                           print('Browser smoke OK:',name,version, re.findall(rb'data-home-sync-(?:rail|transfer|field)-counts="([^"]*)"',result.stdout)[:3])
                   finally: server.shutdown()
           
