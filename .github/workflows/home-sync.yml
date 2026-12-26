@@ -287,6 +287,21 @@ jobs:
                       extra,meta=step9_assets(root,core);result.update(extra)
                       expected-={'./'+o['path'] for o in meta['originals'].values()}
                       expected|={step9_ref,'./assets/step9-v3.4.60/heritage-current.js'}
+                  v4_ref='./assets/v4/content.js'
+                  if any(v4_ref in h for h in htmls):
+                      # Approved immutable V4 artwork / question bank. Do not relax the existing asset checks.
+                      require(all(v4_ref in h for h in htmls),'V4 assets differ between PC and mobile')
+                      rel='assets/v4/content.js'
+                      raw=safe_read(rel)
+                      require(hashlib.sha256(raw).hexdigest()=='948502604e123fcd080a56cba5c1983a8f47885849e4c6a2849487b13bc42708','Unreviewed V4 content')
+                      txt=raw.decode('utf-8')
+                      header='/* Actual Japan 1.9.3 shared art; Aichi evidence from existing game. */\nglobalThis.AichiV4Content='
+                      require(txt.startswith(header) and txt.endswith(';\n'),'V4 content must be data only')
+                      v4=json.loads(txt[len(header):-2])
+                      require(v4['version']=='4.0.0' and len(v4['spirits'])==54 and sum(len(x['questions']) for x in v4['spirits'])==263,'V4 content count mismatch')
+                      validate(rel,txt)
+                      result[rel]=txt
+                      expected.add(v4_ref)
                   for h in htmls:
                       require(set(re.findall(r'<script src="(\./assets/[^"]+)"></script>',h))==expected,'Lazy asset script references mismatch')
               elif (root/'assets/step9-v3.4.60').exists():
@@ -422,7 +437,7 @@ jobs:
               require(chrome,'Chrome unavailable')
               checks={
               'kanji-island':"""const f=q('#playerForm');if(!started&&visible(f)){q('#playerInput').value='CI家庭確認';q('#playerGrade').value='4';started=true;f.requestSubmit()}if(started&&q('#classGate').hidden&&!q('#appShell').inert&&q('#screen').innerText.includes('CI家庭確認'))ok()""",
-              'aichi-adventure':"""if(q('#profileOverlay').hidden&&q('#classroomOverlay').hidden&&q('#profileTopName').textContent==='CI家庭確認'){ok();return}if(!started&&visible(q('#profileNew'))){const saved=[...q('#profileList').querySelectorAll('button')].find(b=>b.querySelector('strong')?.textContent==='CI家庭確認');if(saved){started=2;saved.click()}else{q('#profileNew').click();started=true}}if(started===true&&visible(q('#profileForm'))){q('#profileNameInput').value='CI家庭確認';started=2;q('#profileForm').requestSubmit()}""",
+              'aichi-adventure':"""if(q('#profileOverlay').hidden&&q('#classroomOverlay').hidden&&q('#profileTopName').textContent==='CI家庭確認'){if(document.documentElement.hasAttribute('data-home-sync-test'))return;if(Number(PROFILE_VERSION.split('.')[0])>=4){if(!window.AichiV4RC||AichiV4RC.counts.municipalities!==54||AichiV4RC.counts.questions!==263||showPaths!==false)throw Error('V4 not active');const legacyKeys=['money','visited','cropBook','industryBook','learningQuests','development','logistics'];if(!sessionStorage.getItem('ciAichiV4Legacy')){data.money=5432;data.visited=['名古屋市','岡崎市'];data.claimed=true;data.scene='town';data.town='岡崎市';data.lpos={x:15,y:20};sessionStorage.setItem('ciAichiV4Legacy',JSON.stringify(legacyKeys.map(k=>data[k])));if(!save()||!profileResumeSet(activeProfile.id))throw Error('Synthetic legacy save failed');location.reload();return}if(data.scene!=='world'||data.v4PreviousTownPosition?.town!=='岡崎市'||JSON.stringify(legacyKeys.map(k=>data[k]))!==sessionStorage.getItem('ciAichiV4Legacy'))throw Error('Legacy migration mismatch');for(const name of ['名古屋市','岡崎市','田原市']){const town=byName.get(name);data.pos={x:town.x,y:town.y};enterTown(town);if(modal!=='v4hub'||!q('#dlgTitle').textContent.includes(name)||!q('#opts button'))throw Error('City hub unavailable: '+name);q('#opts button').click();if(modal!=='talk')throw Error('Legacy city guide unavailable: '+name);closeModal();if(modal!=='v4hub')throw Error('City hub return unavailable: '+name);closeModal();if(modal||data.scene!=='world')throw Error('City hub exit unavailable: '+name)}}ok();return}if(!started&&visible(q('#profileNew'))){const saved=[...q('#profileList').querySelectorAll('button')].find(b=>b.querySelector('strong')?.textContent==='CI家庭確認');if(saved){started=2;saved.click()}else{q('#profileNew').click();started=true}}if(started===true&&visible(q('#profileForm'))){q('#profileNameInput').value='CI家庭確認';started=2;q('#profileForm').requestSubmit()}""",
               'shakai-tanken-lab':"""const f=q('#school-name-form');if(!started&&visible(f)){q('#school-name').value='CI家庭確認';started=true;f.requestSubmit()}if(started&&q('#school-gate').hidden&&!q('#app').inert&&q('#app').innerText.includes('CI家庭確認'))ok()"""
               }
               injection="""<script>(()=>{let started=false;const q=s=>document.querySelector(s),visible=e=>!!e&&e.getClientRects().length>0;function ok(){document.documentElement.setAttribute('data-home-sync-test','ok')}setInterval(()=>{try{"""+checks[kind]+"""}catch(e){}},150)})();</script>"""
