@@ -293,7 +293,7 @@ jobs:
                       require(all(v4_ref in h for h in htmls),'V4 assets differ between PC and mobile')
                       rel='assets/v4/content.js'
                       raw=safe_read(rel)
-                      require(hashlib.sha256(raw).hexdigest()=='e8e227e8a10eaf276ce9f08a119190c979ec5613242872a4d6984d7cda7207d9','Unreviewed V4 content')
+                      require(hashlib.sha256(raw).hexdigest()=='2fbbc920354d43298c1f928293c524b0aedb917d17e4c0cfd82c429ab0997621','Unreviewed V4 content')
                       txt=raw.decode('utf-8')
                       header='/* Actual Japan 1.9.3 shared art; Aichi evidence from existing game. */\nglobalThis.AichiV4Content='
                       require(txt.startswith(header) and txt.endswith(';\n'),'V4 content must be data only')
