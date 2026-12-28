@@ -392,6 +392,9 @@ jobs:
                           if 'adventure-field-bgm-official-v1' in raw:
                               offline=offline.replace("'pwa-offline.html'])","'pwa-offline.html','field-bgm-v1.ogg','field-bgm-v1.mp3'])",1)
                               require("'field-bgm-v1.ogg'" in offline,'BGM offline references missing')
+                              if 'battle-bgm-tempest-v1.ogg' in raw or "'battle-bgm-tempest-v1'" in raw:
+                                  offline=offline.replace("'field-bgm-v1.mp3'])","'field-bgm-v1.mp3','battle-bgm-tempest-v1.ogg','battle-bgm-tempest-v1.mp3'])",1)
+                                  require("'battle-bgm-tempest-v1.ogg'" in offline,'Battle BGM offline references missing')
                           require(out[name].count('function profileInit(){')==1,'Profile initialization changed')
                           out[name]=out[name].replace('function profileInit(){',offline.replace('__RELEASE__',ver(raw,r"PROFILE_VERSION='([^']+)'"))+'function profileInit(){\n step2InstallOfflineButton();',1)
                           out[name]=replace(out[name],"$('profileNew'),$('profileUpdateStart'),...(!$('profileCancel')","$('profileNew'),$('profileUpdateStart'),...($('step2Offline')?[$('step2Offline')]:[]),...(!$('profileCancel')",1)
@@ -481,6 +484,9 @@ jobs:
               bgm_files={}
               if kind=='aichi-adventure' and all('adventure-field-bgm-official-v1' in out[n] for n in ('index.html','pc.html')):
                   approved={"BGM-CREDITS.txt":"3e71dd4d37702254d032f40e15e0bf90170b7efa788b162a3beae77ae0eb3e68","field-bgm-v1.mp3":"da04bf43e80b2d3c3773fbb8f7a32feab1cc809aa6746a56d2820a767ee75165","field-bgm-v1.ogg":"5a18c7afb36be0af4d797a7f429303f972b286bc0a8424c3d92e4de9a45af254"}
+                  # Additional explicit approval for the Tempest arrangement, preserving all old hashes.
+                  if all("'battle-bgm-tempest-v1'" in out[n] for n in ('index.html','pc.html')):
+                      approved.update({"BATTLE-BGM-CREDITS.txt": "106d01a4aebb5874be572fac6557905e03c0d2417739eed2df5141cd0526b888", "battle-bgm-tempest-v1.ogg": "3510576ad61c1ddbb94b659ec5915ca5b6bcd824153b74b316c48d9d18d5ce8d", "battle-bgm-tempest-v1.mp3": "77efd83a436099551b457a50fe4466adf021fdacc3d16d34bf6b4a23d2424a60"})
                   for name,expected in approved.items():
                       p=src/name
                       require(p.is_file() and not p.is_symlink(),'Missing or unsafe approved BGM file '+name)
