@@ -398,6 +398,9 @@ jobs:
                               if "'field-bgm-majestic-v1'" in raw:
                                   offline=offline.replace("'field-bgm-v1.ogg','field-bgm-v1.mp3'","'field-bgm-majestic-v1.ogg','field-bgm-majestic-v1.mp3'",1)
                                   require("'field-bgm-majestic-v1.ogg'" in offline,'Majestic BGM offline references missing')
+                              if "'opening-bgm-overture-v1'" in raw:
+                                  offline=offline.replace("'field-bgm-majestic-v1.mp3'","'field-bgm-majestic-v1.mp3','opening-bgm-overture-v1.ogg','opening-bgm-overture-v1.mp3'",1)
+                                  require("'opening-bgm-overture-v1.ogg'" in offline,'Opening BGM offline references missing')
                           require(out[name].count('function profileInit(){')==1,'Profile initialization changed')
                           out[name]=out[name].replace('function profileInit(){',offline.replace('__RELEASE__',ver(raw,r"PROFILE_VERSION='([^']+)'"))+'function profileInit(){\n step2InstallOfflineButton();',1)
                           out[name]=replace(out[name],"$('profileNew'),$('profileUpdateStart'),...(!$('profileCancel')","$('profileNew'),$('profileUpdateStart'),...($('step2Offline')?[$('step2Offline')]:[]),...(!$('profileCancel')",1)
@@ -492,6 +495,8 @@ jobs:
                       approved.update({"BATTLE-BGM-CREDITS.txt": "106d01a4aebb5874be572fac6557905e03c0d2417739eed2df5141cd0526b888", "battle-bgm-tempest-v1.ogg": "3510576ad61c1ddbb94b659ec5915ca5b6bcd824153b74b316c48d9d18d5ce8d", "battle-bgm-tempest-v1.mp3": "77efd83a436099551b457a50fe4466adf021fdacc3d16d34bf6b4a23d2424a60"})
                   if all("'field-bgm-majestic-v1'" in out[n] for n in ('index.html','pc.html')):
                       approved.update({"FIELD-BGM-MAJESTIC-CREDITS.txt": "a968161ed049239f4e8f6942b35eb15bf45caac20e33b52f862ca4a6099d5361", "field-bgm-majestic-v1.ogg": "f19373ea5bb74ff6f9f3ccdcab8e16bea559aac52f3142f098070babbf4c63ab", "field-bgm-majestic-v1.mp3": "edbbaced8aa9b2d93193cf91850797cb60c55e04bf2104c76378df9fff5d23ea"})
+                  if all("'opening-bgm-overture-v1'" in out[n] for n in ('index.html','pc.html')):
+                      approved.update({"OPENING-BGM-CREDITS.txt": "b4467ba1dee1bb1055400d29442ebe7c1f96a7de640c571a8825b095f33a67fe", "opening-bgm-overture-v1.ogg": "9ea775ed68db2040df4c2446108e15e7dd50afd9b01d0e5bf7c6fcd688d14645", "opening-bgm-overture-v1.mp3": "d2ce19a9a795eb35378edd905c653c7dec4a5c4105f322a0bb3f308834403077"})
                   for name,expected in approved.items():
                       p=src/name
                       require(p.is_file() and not p.is_symlink(),'Missing or unsafe approved BGM file '+name)
